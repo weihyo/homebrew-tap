@@ -1,26 +1,26 @@
 class Coord < Formula
   desc "Coordination ledger, Git worktree integrator, and TUI for coding agents"
   homepage "https://github.com/weihyo/coord"
-  version "0.3.3"
+  version "0.3.4"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/weihyo/coord/releases/download/v0.3.3/coord-v0.3.3-aarch64-apple-darwin.tar.xz"
-      sha256 "3a90e3c7a0e9ebaa2ca21f4df11b87dc316b8418f9ea0ffa6fd342551fad6f82"
+      url "https://github.com/weihyo/coord/releases/download/v0.3.4/coord-v0.3.4-aarch64-apple-darwin.tar.xz"
+      sha256 "b0d789a44261f4b768fd1f965c21f2cf0d11df8c453c56c4d1d0446431ff3ee2"
     else
-      url "https://github.com/weihyo/coord/releases/download/v0.3.3/coord-v0.3.3-x86_64-apple-darwin.tar.xz"
-      sha256 "172365b19fce4f06a598c6dd151e2a423dc74987997846cfa320bb6783614b81"
+      url "https://github.com/weihyo/coord/releases/download/v0.3.4/coord-v0.3.4-x86_64-apple-darwin.tar.xz"
+      sha256 "989c183693a3724be0305bb4ad32846aec1fef47e211b8732fb274bf9b988d35"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/weihyo/coord/releases/download/v0.3.3/coord-v0.3.3-aarch64-unknown-linux-gnu.tar.xz"
-      sha256 "c5ed45fb1c6b203ffa3ac4a545a841ff7c9a30e8f5a7362acecc9d3f640711a6"
+      url "https://github.com/weihyo/coord/releases/download/v0.3.4/coord-v0.3.4-aarch64-unknown-linux-gnu.tar.xz"
+      sha256 "67d87372a14163f513a2a67dc9cd0da13ac12047c4893620a75f7a522609a57a"
     else
-      url "https://github.com/weihyo/coord/releases/download/v0.3.3/coord-v0.3.3-x86_64-unknown-linux-gnu.tar.xz"
-      sha256 "1272a5f78b7246ce22a0ae3783ca4eb84111a36c1b2ff8ce7563bea4fa61c35e"
+      url "https://github.com/weihyo/coord/releases/download/v0.3.4/coord-v0.3.4-x86_64-unknown-linux-gnu.tar.xz"
+      sha256 "8302ca2d7bb38e97e929186724b8069b7ddbbd231ec1f62ce134fd76f63ba454"
     end
   end
 
