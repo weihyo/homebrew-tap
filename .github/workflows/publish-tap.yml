@@ -7,6 +7,10 @@ on:
         description: Project registered in scripts/sync.py
         required: true
         type: string
+      ropy_tag:
+        description: Ropy tag from the selected update channel (defaults to the published manifest)
+        required: false
+        type: string
     secrets:
       HOMEBREW_TAP_DEPLOY_KEY:
         description: Write-enabled SSH deploy key for weihyo/homebrew-tap
@@ -32,15 +36,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROJECT: ${{ inputs.project }}
+          ROPY_TAG: ${{ inputs.ropy_tag }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
+          args=(--project "$PROJECT")
+          if [[ -n "$ROPY_TAG" ]]; then
+            args+=(--ropy-tag "$ROPY_TAG")
+          fi
           for attempt in 1 2 3; do
             meta_file="$RUNNER_TEMP/tap-sync.env"
             : > "$meta_file"
-            python3 scripts/sync.py --project "$PROJECT" --github-output "$meta_file"
+            python3 scripts/sync.py "${args[@]}" --github-output "$meta_file"
             target="$(sed -n 's/^target=//p' "$meta_file")"
             commit_message="$(sed -n 's/^commit_message=//p' "$meta_file")"
             test -n "$target"

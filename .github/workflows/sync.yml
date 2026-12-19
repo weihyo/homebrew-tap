@@ -6,15 +6,16 @@ on:
   workflow_dispatch:
     inputs:
       project:
-        description: Optional single project to sync (leave empty to sync all)
-        required: false
+        description: Project to synchronize
         type: choice
+        default: all
         options:
-          - ""
+          - all
           - coord
           - situ
           - mdref
           - ropy
+          - ropy@prerelease
 
 permissions:
   contents: write
@@ -30,13 +31,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Sync stable formulae and casks
+      - name: Sync formulae and casks
         env:
           GH_TOKEN: ${{ github.token }}
-          PROJECT: ${{ inputs.project || '' }}
+          PROJECT: ${{ inputs.project || 'all' }}
         run: |
           set -euo pipefail
-          if [[ -n "$PROJECT" ]]; then
+          if [[ "$PROJECT" != all ]]; then
             python3 scripts/sync.py --project "$PROJECT"
           else
             python3 scripts/sync.py
@@ -54,5 +55,5 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Sync stable formulae and casks'
+          git commit -m 'Sync formulae and casks'
           git push origin HEAD:main
