@@ -1,9 +1,9 @@
 cask "ropy@prerelease" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.8.0-rc.1"
-  sha256 arm:   "86ab7f8fc0d84cff11bf5e87e2d0c80274ee0180ccdd8dbfc8561d81a11a41cb",
-         intel: "49bce5d162e549748cf18196c96a7cfc07f3fde0354caf6fd7837a7d9e2a1d2c"
+  version "0.8.0-rc.2"
+  sha256 arm:   "188c8dd45bd0f2361b8ed87238b7db900dd210113d6fbfd773e64da23cde5a1d",
+         intel: "783ba95f9a1d8bbcae88bacf86509b3d65a0ad918f146877c76aa17be194e7a3"
 
   url "https://github.com/weihyo/ropy/releases/download/#{version}/ropy-#{arch}-apple-darwin.dmg"
   name "Ropy"
@@ -25,8 +25,6 @@ cask "ropy@prerelease" do
   # Unsigned releases: clear only this installed bundle's download quarantine.
   # A missing attribute is harmless; other failures remain visible on stderr.
   postflight_steps do
-    # This build only recognizes Caskroom/ropy.
-    touch "Ropy.app/Contents/.ropy-managed", base: :appdir
     run "/usr/bin/xattr",
         args:         ["-r", "-d", "com.apple.quarantine", "{{appdir}}/Ropy.app"],
         must_succeed: true
