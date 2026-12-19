@@ -14,13 +14,20 @@ These formulae install upstream binaries on Apple Silicon and Intel Macs, and on
 
 ## Ropy
 
-Install the macOS clipboard manager from the official upstream release:
+Choose one channel for Apple Silicon or Intel Macs. Homebrew manages upgrades for both.
+
+| Channel | Install | Upgrade |
+| --- | --- | --- |
+| Stable | `brew install --cask weihyo/tap/ropy` | `brew upgrade --cask ropy` |
+| Prereleases and newer stable releases | `brew install --cask weihyo/tap/ropy@prerelease` | `brew upgrade --cask ropy@prerelease` |
+
+Both Casks install `Ropy.app`. To switch channels, quit Ropy, uninstall the current Cask and install the other one. For example, to start receiving prereleases:
 
 ```sh
-brew install --cask weihyo/tap/ropy
+brew uninstall --cask ropy && brew install --cask weihyo/tap/ropy@prerelease
 ```
 
-Apple Silicon and Intel Macs use their respective DMGs. Upgrade with `brew upgrade --cask ropy`; Ropy's own updater is disabled for Cask installs. Uninstall with `brew uninstall --cask ropy`. Clipboard history and preferences are preserved.
+Uninstalling keeps your clipboard history and preferences.
 
 Current releases are unsigned. At the user's request, this self-hosted Cask automatically removes only `com.apple.quarantine` from the installed `Ropy.app`, including with a custom `--appdir`. Other extended attributes are preserved; no `sudo` is used. An absent attribute is harmless; other command errors stop installation and print the error. This does not sign or notarize the application. If macOS still blocks launch, review the source and allow Ropy in System Settings → Privacy & Security.
 
@@ -39,7 +46,11 @@ Once `brew list --full-name` shows no packages from the old tap, run `brew untap
 
 ## Synchronization
 
-This repository owns the formula and cask renderer (`scripts/sync.py`) and the shared reusable workflow (`.github/workflows/publish-tap.yml`). Upstream repositories call `publish-tap.yml` after a stable GitHub Release succeeds using a tap-scoped SSH deploy key. In addition, the **Sync tap** workflow checks all projects every six hours and can be dispatched manually. Only stable releases with valid SHA-256 digests are accepted, and downgrades or same-version digest changes are rejected.
+Upstream repositories call `.github/workflows/publish-tap.yml` after a successful release using a tap-scoped SSH deploy key. Ropy passes the tag selected by its [channel generator](https://github.com/weihyo/ropy/blob/main/docs/releasing.md#static-update-channel-manifests) as `ropy_tag`. The **Sync tap** workflow checks all projects every six hours. Run it manually for a single project to retry a failed sync.
+
+Without an explicit tag, `scripts/sync.py` reads Ropy's published `latest.json` or `prerelease.json` manifest. Only `ropy@prerelease` accepts alpha, beta and RC builds. Formulae use the latest stable GitHub release. All projects require GitHub SHA-256 digests and reject downgrades and same-version checksum changes.
+
+The `0.8.0-rc.1` build recognizes only the stable Caskroom directory. Its prerelease Cask writes `Ropy.app/Contents/.ropy-managed` so the app cannot replace itself. Newer builds recognize both Caskroom links without that marker.
 
 ## Maintenance
 

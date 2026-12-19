@@ -11,10 +11,13 @@ cask "ropy" do
   homepage "https://github.com/weihyo/ropy"
 
   livecheck do
-    url :url
-    strategy :github_latest
+    url "https://weihyo.github.io/ropy/updates/latest.json"
+    strategy :json do |json|
+      json["tag_name"]
+    end
   end
 
+  conflicts_with cask: "ropy@prerelease"
   depends_on :macos
 
   app "Ropy.app"

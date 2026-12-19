@@ -1,4 +1,4 @@
-"""Render the tap's formulae and casks from public stable GitHub releases."""
+"""Render the tap's formulae and casks from published GitHub releases."""
 import argparse
 from dataclasses import dataclass
 import json
@@ -6,11 +6,14 @@ from pathlib import Path
 import re
 import subprocess
 from typing import Callable
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-SEMVER_RE = r"((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})"
+NUMBER_RE = r"(?:0|[1-9][0-9]*)"
+STABLE_RE = rf"{NUMBER_RE}\.{NUMBER_RE}\.{NUMBER_RE}"
+CHANNEL_RE = rf"{STABLE_RE}(?:-(?:alpha|beta|rc)(?:\.{NUMBER_RE})?)?"
 SHA256_DIGEST_RE = re.compile(r"sha256:([0-9a-f]{64})")
-VERSION_LINE_RE = re.compile(r'^\s*version "([0-9]+\.[0-9]+\.[0-9]+)"$', re.M)
+VERSION_LINE_RE = re.compile(rf'^\s*version "({CHANNEL_RE})"$', re.M)
 SHA256_VALUE_RE = re.compile(r'"([0-9a-f]{64})"')
 
 
@@ -58,8 +61,9 @@ FORMULAE: dict[str, FormulaSpec] = {
     ),
 }
 
-CASK_PROJECTS = ("ropy",)
-ALL_PROJECTS = (*FORMULAE.keys(), *CASK_PROJECTS)
+ROPY_CHANNELS = {"ropy": "latest", "ropy@prerelease": "prerelease"}
+ROPY_UPDATES = "https://weihyo.github.io/ropy/updates"
+ALL_PROJECTS = (*FORMULAE, *ROPY_CHANNELS)
 
 
 @dataclass(frozen=True)
@@ -72,33 +76,50 @@ class SyncResult:
     content: str
 
 
-def fetch_latest_release(name: str) -> dict:
-    output = subprocess.check_output(
-        ["gh", "api", f"repos/weihyo/{name}/releases/latest"],
-        text=True,
-    )
-    return json.loads(output)
+def version_from_tag(name: str, tag: str, prefix: str = "") -> str:
+    pattern = CHANNEL_RE if name == "ropy@prerelease" else STABLE_RE
+    match = re.fullmatch(re.escape(prefix) + f"({pattern})", tag)
+    if not match:
+        raise ValueError(f"Unsupported release tag for {name}: {tag!r}")
+    return match[1]
 
 
-def parse_semver(value: str) -> tuple[int, int, int]:
-    parts = value.split(".")
-    if len(parts) != 3:
-        raise ValueError(f"Invalid semantic version: {value}")
-    return (int(parts[0]), int(parts[1]), int(parts[2]))
+def fetch_release(name: str, *, ropy_tag: str | None = None) -> dict:
+    if name in ROPY_CHANNELS:
+        if ropy_tag is None:
+            with urlopen(f"{ROPY_UPDATES}/{ROPY_CHANNELS[name]}.json", timeout=30) as response:
+                ropy_tag = json.load(response)["tag_name"]
+        version_from_tag(name, ropy_tag)
+        endpoint = f"repos/weihyo/ropy/releases/tags/{ropy_tag}"
+    else:
+        endpoint = f"repos/weihyo/{name}/releases/latest"
+
+    release = json.loads(subprocess.check_output(["gh", "api", endpoint], text=True))
+    if ropy_tag is not None and release.get("tag_name") != ropy_tag:
+        raise ValueError(f"Expected {name} release {ropy_tag}, got {release.get('tag_name')!r}")
+    return release
 
 
-def parse_stable_release(name: str, release: dict, tag_prefix: str) -> tuple[str, str, dict[str, str | None]]:
+def version_key(value: str) -> tuple[int, int, int, bool, str, int]:
+    """Order alpha < beta < rc < stable, comparing optional counters numerically."""
+    base, _, suffix = value.partition("-")
+    major, minor, patch = map(int, base.split("."))
+    stage, _, counter = suffix.partition(".")
+    return major, minor, patch, not suffix, stage, int(counter or "-1")
+
+
+def parse_release(name: str, release: dict, tag_prefix: str = "") -> tuple[str, str, dict[str, str | None]]:
     tag = release.get("tag_name") or ""
-    match = re.fullmatch(re.escape(tag_prefix) + SEMVER_RE, tag)
-    if release.get("draft") or release.get("prerelease") or not match:
-        raise ValueError(f"Not a stable {name} release: {tag}")
+    version = version_from_tag(name, tag, tag_prefix)
+    if release.get("draft") or (release.get("prerelease") and name != "ropy@prerelease"):
+        raise ValueError(f"Not a published release for {name}: {tag}")
     assets: dict[str, str | None] = {}
     for asset in release.get("assets", []):
         asset_name = asset["name"]
         if asset_name in assets:
             raise ValueError(f"Duplicate release asset for {name}: {asset_name}")
         assets[asset_name] = asset.get("digest")
-    return match[1], tag, assets
+    return version, tag, assets
 
 
 def require_sha256(assets: dict[str, str | None], filename: str) -> str:
@@ -112,7 +133,7 @@ def require_sha256(assets: dict[str, str | None], filename: str) -> str:
 
 
 def render_formula(spec: FormulaSpec, release: dict) -> SyncResult:
-    version, tag, assets = parse_stable_release(spec.name, release, spec.tag_prefix)
+    version, tag, assets = parse_release(spec.name, release, spec.tag_prefix)
     platforms = []
     for os_name, triple in [("macos", "apple-darwin"), ("linux", "unknown-linux-gnu")]:
         lines = [f"  on_{os_name} do", "    if Hardware::CPU.arm?"]
@@ -157,11 +178,17 @@ end
     )
 
 
-def render_ropy_cask(release: dict) -> SyncResult:
-    version, tag, assets = parse_stable_release("ropy", release, "")
+def render_ropy_cask(name: str, release: dict) -> SyncResult:
+    version, tag, assets = parse_release(name, release)
+    conflict = "ropy" if name == "ropy@prerelease" else "ropy@prerelease"
+    marker = ""
+    if name == "ropy@prerelease" and version == "0.8.0-rc.1":
+        marker = '''    # This build only recognizes Caskroom/ropy.
+    touch "Ropy.app/Contents/.ropy-managed", base: :appdir
+'''
     arm_sha = require_sha256(assets, "ropy-aarch64-apple-darwin.dmg")
     intel_sha = require_sha256(assets, "ropy-x86_64-apple-darwin.dmg")
-    content = f'''cask "ropy" do
+    content = f'''cask "{name}" do
   arch arm: "aarch64", intel: "x86_64"
 
   version "{version}"
@@ -174,10 +201,13 @@ def render_ropy_cask(release: dict) -> SyncResult:
   homepage "https://github.com/weihyo/ropy"
 
   livecheck do
-    url :url
-    strategy :github_latest
+    url "{ROPY_UPDATES}/{ROPY_CHANNELS[name]}.json"
+    strategy :json do |json|
+      json["tag_name"]
+    end
   end
 
+  conflicts_with cask: "{conflict}"
   depends_on :macos
 
   app "Ropy.app"
@@ -185,7 +215,7 @@ def render_ropy_cask(release: dict) -> SyncResult:
   # Unsigned releases: clear only this installed bundle's download quarantine.
   # A missing attribute is harmless; other failures remain visible on stderr.
   postflight_steps do
-    run "/usr/bin/xattr",
+{marker}    run "/usr/bin/xattr",
         args:         ["-r", "-d", "com.apple.quarantine", "{{{{appdir}}}}/Ropy.app"],
         must_succeed: true
   end
@@ -194,11 +224,11 @@ def render_ropy_cask(release: dict) -> SyncResult:
 end
 '''
     return SyncResult(
-        project="ropy",
-        target_relpath="Casks/ropy.rb",
+        project=name,
+        target_relpath=f"Casks/{name}.rb",
         version=version,
         tag=tag,
-        commit_message=f"Update ropy cask to {tag}",
+        commit_message=f"Update {name} cask to {tag}",
         content=content,
     )
 
@@ -206,8 +236,8 @@ end
 def render_project(name: str, release: dict) -> SyncResult:
     if name in FORMULAE:
         return render_formula(FORMULAE[name], release)
-    if name == "ropy":
-        return render_ropy_cask(release)
+    if name in ROPY_CHANNELS:
+        return render_ropy_cask(name, release)
     raise ValueError(f"Unknown project: {name}")
 
 
@@ -216,7 +246,7 @@ def validate_transition(name: str, previous: str, version: str, rendered: str) -
     if not match:
         raise ValueError(f"Cannot determine existing version for {name}")
     old = match[1]
-    if parse_semver(old) > parse_semver(version):
+    if version_key(old) > version_key(version):
         raise ValueError(f"Refusing to downgrade {name} {old} to {version}")
     old_hashes = SHA256_VALUE_RE.findall(previous)
     new_hashes = SHA256_VALUE_RE.findall(rendered)
@@ -229,7 +259,7 @@ def validate_transition(name: str, previous: str, version: str, rendered: str) -
 def sync_projects(
     projects: list[str],
     root: Path = ROOT,
-    fetcher: Callable[[str], dict] = fetch_latest_release,
+    fetcher: Callable[[str], dict] = fetch_release,
 ) -> list[SyncResult]:
     results: list[SyncResult] = []
     for name in projects:
@@ -248,12 +278,15 @@ def sync_projects(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", choices=ALL_PROJECTS)
+    parser.add_argument("--ropy-tag", help="Use a freshly resolved Ropy channel tag instead of GitHub Pages")
     parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
     if args.github_output and not args.project:
         parser.error("--github-output requires --project")
+    if args.ropy_tag is not None and args.project not in ROPY_CHANNELS:
+        parser.error("--ropy-tag requires a Ropy Cask project")
     targets = [args.project] if args.project else list(ALL_PROJECTS)
-    results = sync_projects(targets)
+    results = sync_projects(targets, fetcher=lambda name: fetch_release(name, ropy_tag=args.ropy_tag))
     if args.github_output:
         result = results[0]
         with args.github_output.open("a", encoding="utf-8") as stream:

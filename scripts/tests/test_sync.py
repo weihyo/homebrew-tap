@@ -1,8 +1,11 @@
 """Behavioral tests for Homebrew formula and cask synchronization."""
 import importlib.util
+import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "sync.py"
 
@@ -77,6 +80,8 @@ class TapSyncTests(unittest.TestCase):
         result = self.sync.render_project("ropy", ropy_release("0.7.3", arm="a", intel="b"))
         self.assertEqual(result.target_relpath, "Casks/ropy.rb")
         self.assertEqual(result.commit_message, "Update ropy cask to 0.7.3")
+        self.assertIn('conflicts_with cask: "ropy@prerelease"', result.content)
+        self.assertIn("/updates/latest.json", result.content)
         self.assertIn('arm:   "' + "a" * 64 + '"', result.content)
         self.assertIn('intel: "' + "b" * 64 + '"', result.content)
         self.assertIn('run "/usr/bin/xattr",', result.content)
@@ -86,6 +91,66 @@ class TapSyncTests(unittest.TestCase):
         self.assertNotIn("auto_updates true", result.content)
         self.assertNotIn("sudo:", result.content)
 
+    def test_ropy_channel_manifests_select_the_release_in_the_same_upstream_repo(self):
+        for project, channel, tag in [
+            ("ropy", "latest", "0.7.5"),
+            ("ropy@prerelease", "prerelease", "0.8.0-rc.1"),
+            ("ropy@prerelease", "prerelease", "0.8.0"),
+        ]:
+            with self.subTest(project=project, tag=tag):
+                manifest = io.BytesIO(json.dumps({"tag_name": tag}).encode())
+                release = ropy_release(tag, prerelease="-" in tag)
+                with (
+                    patch.object(self.sync, "urlopen", return_value=manifest) as pages,
+                    patch.object(self.sync.subprocess, "check_output", return_value=json.dumps(release)) as gh,
+                ):
+                    self.assertEqual(self.sync.fetch_release(project), release)
+                    self.assertEqual(pages.call_args.args[0], f"https://weihyo.github.io/ropy/updates/{channel}.json")
+                    self.assertIn(f"repos/weihyo/ropy/releases/tags/{tag}", gh.call_args.args[0])
+
+    def test_ropy_release_job_uses_fresh_tag_and_rejects_mismatched_release(self):
+        tag = "0.8.0-rc.1"
+        release = ropy_release(tag, prerelease=True)
+        with (
+            patch.object(self.sync, "urlopen", side_effect=AssertionError("Pages is not deployed yet")),
+            patch.object(self.sync.subprocess, "check_output", return_value=json.dumps(release)),
+        ):
+            self.assertEqual(self.sync.fetch_release("ropy@prerelease", ropy_tag=tag), release)
+            with self.assertRaises(ValueError):
+                self.sync.fetch_release("ropy@prerelease", ropy_tag="0.8.0-rc.2")
+
+    def test_ropy_prerelease_cask_tracks_rc_then_stable_without_switching_tokens(self):
+        token = "ropy@prerelease"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "Casks/ropy@prerelease.rb"
+
+            def sync(tag, arm="a"):
+                release = ropy_release(tag, prerelease="-" in tag, arm=arm)
+                self.sync.sync_projects([token], root=root, fetcher=lambda _: release)
+                return path.read_text(encoding="utf-8")
+
+            rc = sync("0.8.0-rc.1")
+            self.assertIn('cask "ropy@prerelease"', rc)
+            self.assertIn('version "0.8.0-rc.1"', rc)
+            self.assertIn('conflicts_with cask: "ropy"', rc)
+            self.assertIn("/updates/prerelease.json", rc)
+            self.assertIn('touch "Ropy.app/Contents/.ropy-managed", base: :appdir', rc)
+            self.assertEqual(sync("0.8.0-rc.1"), rc)
+            with self.assertRaisesRegex(ValueError, "Checksums changed"):
+                sync("0.8.0-rc.1", arm="f")
+            sync("0.8.0-rc.2")
+            sync("0.8.0-rc.10")
+            with self.assertRaisesRegex(ValueError, "downgrade"):
+                sync("0.8.0-rc.9")
+            stable = sync("0.8.0")
+            self.assertIn('version "0.8.0"', stable)
+            self.assertIn('cask "ropy@prerelease"', stable)
+            self.assertNotIn(".ropy-managed", stable)
+            with self.assertRaisesRegex(ValueError, "downgrade"):
+                sync("0.8.0-rc.11")
+            self.assertEqual(path.read_text(encoding="utf-8"), stable)
+
     def test_rejects_draft_prerelease_and_invalid_tags(self):
         cases = [
             ("coord", cli_release("coord", "v0.3.2", stem_with_tag=True, draft=True)),
@@ -93,6 +158,10 @@ class TapSyncTests(unittest.TestCase):
             ("coord", cli_release("coord", "0.3.2", stem_with_tag=True)),
             ("ropy", ropy_release("v0.7.3")),
             ("ropy", ropy_release("0.7.4-beta.1")),
+            ("ropy", ropy_release("0.8.0", prerelease=True)),
+            ("ropy@prerelease", ropy_release("0.8.0-beta", draft=True)),
+            ("ropy@prerelease", ropy_release("0.8.0-rc.01")),
+            ("ropy@prerelease", ropy_release("0.8.0-rc.1/other")),
             ("ropy", ropy_release('0.7.3"')),
         ]
         for project, release in cases:
