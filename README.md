@@ -54,7 +54,12 @@ The `0.8.0-rc.1` build recognizes only the stable Caskroom directory. Its prerel
 
 ## Maintenance
 
+`publish-tap.yml` takes `scripts/sync.py` from its pinned checkout and refreshes only the tap state on each push attempt. When changing the renderer, merge it first, then update the checkout SHA and pin callers to the resulting workflow commit. Scheduled sync uses the script on `main`.
+
+Install hk, arbitre 3.1.0 and ShellCheck for workflow checks. Run `hk install` to check workflow edits before commit. CI runs the same offline lint through the shared Actions workflow.
+
 ```sh
+hk check --all --check
 python3 -m unittest discover -s scripts/tests
 for file in Formula/*.rb Casks/*.rb; do ruby -c "$file"; done
 brew style Formula/*.rb Casks/*.rb

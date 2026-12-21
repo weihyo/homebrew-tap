@@ -1,23 +1,35 @@
 name: Tap validation
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: tap-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  actions-lint:
+    uses: weihyo/workflows/.github/workflows/actions-lint.yml@eb9fdbd7b1b9434ac8cc04f982025316bacdd421
+
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s scripts/tests
 
   style:
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check Ruby syntax

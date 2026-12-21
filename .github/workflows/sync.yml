@@ -18,7 +18,7 @@ on:
           - ropy@prerelease
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: sync-tap
@@ -26,11 +26,15 @@ concurrency:
 
 jobs:
   sync:
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Sync formulae and casks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,6 +47,8 @@ jobs:
             python3 scripts/sync.py
           fi
       - name: Validate and push updates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for file in Formula/*.rb Casks/*.rb; do
@@ -56,4 +62,4 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Sync formulae and casks'
-          git push origin HEAD:main
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main

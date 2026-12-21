@@ -16,29 +16,41 @@ on:
         description: Write-enabled SSH deploy key for weihyo/homebrew-tap
         required: true
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Require tap credentials
-        env:
-          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-        run: test -n "$DEPLOY_KEY" || { echo "::error::Missing HOMEBREW_TAP_DEPLOY_KEY"; exit 1; }
-
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: weihyo/homebrew-tap
-          ref: main
-          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          # Pin the renderer separately from the live formulae and casks.
+          ref: 58331f9a9ca5df7e10452d639117712d06493cff
+          persist-credentials: false
 
       - name: Sync, validate, and push tap entry
+        shell: bash
         env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
           PROJECT: ${{ inputs.project }}
           ROPY_TAG: ${{ inputs.ropy_tag }}
         run: |
           set -euo pipefail
+          key="${DEPLOY_KEY:?Missing HOMEBREW_TAP_DEPLOY_KEY}"
+          unset DEPLOY_KEY
+          case "$GITHUB_REPOSITORY:$PROJECT" in
+            weihyo/coord:coord|weihyo/situ:situ|weihyo/mdref:mdref|weihyo/ropy:ropy|weihyo/ropy:ropy@prerelease) ;;
+            *) echo "::error::Unexpected caller or project"; exit 1 ;;
+          esac
+
+          renderer="$(git rev-parse HEAD)"
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
@@ -47,9 +59,13 @@ jobs:
             args+=(--ropy-tag "$ROPY_TAG")
           fi
           for attempt in 1 2 3; do
+            # Retry against the current tap without running its copy of sync.py.
+            git fetch --depth=1 origin main
+            git reset --hard FETCH_HEAD
+            git restore --source="$renderer" --worktree -- scripts/sync.py
             meta_file="$RUNNER_TEMP/tap-sync.env"
             : > "$meta_file"
-            python3 scripts/sync.py "${args[@]}" --github-output "$meta_file"
+            python3 -I scripts/sync.py "${args[@]}" --github-output "$meta_file"
             target="$(sed -n 's/^target=//p' "$meta_file")"
             commit_message="$(sed -n 's/^commit_message=//p' "$meta_file")"
             test -n "$target"
@@ -63,15 +79,13 @@ jobs:
             fi
 
             git commit -m "$commit_message"
-            if git push origin HEAD:main; then
+            (umask 077; printf '%s\n' "$key" > "$ssh_dir/key")
+            if GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts" \
+              git push git@github.com:weihyo/homebrew-tap.git HEAD:main; then
               exit 0
             fi
-
+            rm -f "$ssh_dir/key"
             if [[ "$attempt" -eq 3 ]]; then
-              echo "::error::Failed to push $target after 3 attempts"
               exit 1
             fi
-            git reset --hard HEAD~1
-            git fetch origin main
-            git reset --hard origin/main
           done
