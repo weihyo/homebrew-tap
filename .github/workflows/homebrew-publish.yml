@@ -1,4 +1,4 @@
-name: Publish tap entry
+name: Homebrew Publish
 
 on:
   workflow_call:
@@ -7,7 +7,7 @@ on:
         description: Project registered in scripts/sync.py
         required: true
         type: string
-      ropy_tag:
+      ropy-tag:
         description: Ropy tag from the selected update channel (defaults to the published manifest)
         required: false
         type: string
@@ -37,7 +37,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           GH_TOKEN: ${{ github.token }}
           PROJECT: ${{ inputs.project }}
-          ROPY_TAG: ${{ inputs.ropy_tag }}
+          ROPY_TAG: ${{ inputs.ropy-tag }}
         run: |
           set -euo pipefail
           key="${DEPLOY_KEY:?Missing HOMEBREW_TAP_DEPLOY_KEY}"
