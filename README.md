@@ -46,7 +46,7 @@ Once `brew list --full-name` shows no packages from the old tap, run `brew untap
 
 ## Synchronization
 
-Upstream repositories call `.github/workflows/publish-tap.yml` after a successful release using a tap-scoped SSH deploy key. Ropy passes the tag selected by its [channel generator](https://github.com/weihyo/ropy/blob/main/docs/releasing.md#static-update-channel-manifests) as `ropy_tag`. The **Sync tap** workflow checks all projects every six hours. Run it manually for a single project to retry a failed sync.
+After a successful release, upstream repositories call `weihyo/homebrew-tap/.github/workflows/homebrew-publish.yml@v1` with the registered `project` and only the tap-scoped `HOMEBREW_TAP_DEPLOY_KEY`. Ropy passes the tag selected by its [channel generator](https://github.com/weihyo/ropy/blob/main/docs/releasing.md#static-update-channel-manifests) as `ropy-tag`. The **Sync tap** workflow checks all projects every six hours. Run it manually for a single project to retry a failed sync.
 
 Without an explicit tag, `scripts/sync.py` reads Ropy's published `latest.json` or `prerelease.json` manifest. Only `ropy@prerelease` accepts alpha, beta and RC builds. Formulae use the latest stable GitHub release. For mdref and Ropy, both historical bare tags and new `v` tags are valid. Download URLs use the exact tag; Homebrew versions omit the prefix. All projects require GitHub SHA-256 digests and reject downgrades and same-version checksum changes.
 
@@ -54,7 +54,11 @@ The `0.8.0-rc.1` build recognizes only the stable Caskroom directory. Its prerel
 
 ## Maintenance
 
-`publish-tap.yml` takes `scripts/sync.py` from its pinned checkout and refreshes only the tap state on each push attempt. When changing the renderer, merge it first, then update the checkout SHA and pin callers to the resulting workflow commit. Scheduled sync uses the script on `main`.
+[Homebrew Publish](.github/workflows/homebrew-publish.yml) takes `scripts/sync.py` from its pinned checkout and refreshes only the tap state on each push attempt. When changing the renderer, merge it first, then update the workflow's checkout SHA. Scheduled sync uses the script on `main`.
+
+Version the publisher independently of formula and cask updates. Before releasing it, check the registered callers, inputs, deploy key scope, renderer and retry behavior. Run the checks below and confirm CI passed on the release commit. Publish an immutable `vX.Y.Z` tag, then point `vX` at that same commit. Use a patch for compatible fixes, a minor for compatible additions and a new major for breaking changes. Never move an existing major to an incompatible release.
+
+Only trusted maintainers may move a major tag: the selected workflow receives a write-enabled deploy key. Verify the tag resolves to the reviewed commit before switching callers. Keep third-party actions pinned to full commit SHAs.
 
 Install hk, arbitre 3.1.0 and ShellCheck for workflow checks. Run `hk install` to check workflow edits before commit. CI runs the same offline lint through the shared Actions workflow.
 
