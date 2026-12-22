@@ -13,7 +13,7 @@ cask "ropy" do
   livecheck do
     url "https://weihyo.github.io/ropy/updates/latest.json"
     strategy :json do |json|
-      json["tag_name"]
+      json["tag_name"]&.delete_prefix("v")
     end
   end
 

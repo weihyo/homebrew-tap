@@ -48,7 +48,7 @@ Once `brew list --full-name` shows no packages from the old tap, run `brew untap
 
 Upstream repositories call `.github/workflows/publish-tap.yml` after a successful release using a tap-scoped SSH deploy key. Ropy passes the tag selected by its [channel generator](https://github.com/weihyo/ropy/blob/main/docs/releasing.md#static-update-channel-manifests) as `ropy_tag`. The **Sync tap** workflow checks all projects every six hours. Run it manually for a single project to retry a failed sync.
 
-Without an explicit tag, `scripts/sync.py` reads Ropy's published `latest.json` or `prerelease.json` manifest. Only `ropy@prerelease` accepts alpha, beta and RC builds. Formulae use the latest stable GitHub release. All projects require GitHub SHA-256 digests and reject downgrades and same-version checksum changes.
+Without an explicit tag, `scripts/sync.py` reads Ropy's published `latest.json` or `prerelease.json` manifest. Only `ropy@prerelease` accepts alpha, beta and RC builds. Formulae use the latest stable GitHub release. For mdref and Ropy, both historical bare tags and new `v` tags are valid. Download URLs use the exact tag; Homebrew versions omit the prefix. All projects require GitHub SHA-256 digests and reject downgrades and same-version checksum changes.
 
 The `0.8.0-rc.1` build recognizes only the stable Caskroom directory. Its prerelease Cask writes `Ropy.app/Contents/.ropy-managed` so the app cannot replace itself. Newer builds recognize both Caskroom links without that marker.
 
