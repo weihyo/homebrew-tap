@@ -22,7 +22,6 @@ class FormulaSpec:
     name: str
     desc: str
     license_expr: str
-    tag_prefix: str
     asset_stem_with_tag: bool
     install_extras: tuple[str, ...] = ()
 
@@ -36,7 +35,6 @@ FORMULAE: dict[str, FormulaSpec] = {
         name="coord",
         desc="Coordination ledger, Git worktree integrator, and TUI for coding agents",
         license_expr='any_of: ["MIT", "Apache-2.0"]',
-        tag_prefix="v",
         asset_stem_with_tag=True,
         install_extras=(
             'bash_completion.install "completions/coord.bash" => "coord" if File.exist?("completions/coord.bash")',
@@ -49,14 +47,12 @@ FORMULAE: dict[str, FormulaSpec] = {
         name="situ",
         desc="Reconcile user configuration across platforms",
         license_expr='any_of: ["MIT", "Apache-2.0"]',
-        tag_prefix="v",
         asset_stem_with_tag=True,
     ),
     "mdref": FormulaSpec(
         name="mdref",
         desc="Find and update Markdown file references",
         license_expr='"MIT"',
-        tag_prefix="",
         asset_stem_with_tag=False,
     ),
 }
@@ -76,9 +72,11 @@ class SyncResult:
     content: str
 
 
-def version_from_tag(name: str, tag: str, prefix: str = "") -> str:
+def version_from_tag(name: str, tag: str) -> str:
     pattern = CHANNEL_RE if name == "ropy@prerelease" else STABLE_RE
-    match = re.fullmatch(re.escape(prefix) + f"({pattern})", tag)
+    # Only mdref and Ropy have historical releases without a v prefix.
+    prefix = "v?" if name == "mdref" or name in ROPY_CHANNELS else "v"
+    match = re.fullmatch(f"{prefix}({pattern})", tag)
     if not match:
         raise ValueError(f"Unsupported release tag for {name}: {tag!r}")
     return match[1]
@@ -108,9 +106,9 @@ def version_key(value: str) -> tuple[int, int, int, bool, str, int]:
     return major, minor, patch, not suffix, stage, int(counter or "-1")
 
 
-def parse_release(name: str, release: dict, tag_prefix: str = "") -> tuple[str, str, dict[str, str | None]]:
+def parse_release(name: str, release: dict) -> tuple[str, str, dict[str, str | None]]:
     tag = release.get("tag_name") or ""
-    version = version_from_tag(name, tag, tag_prefix)
+    version = version_from_tag(name, tag)
     if release.get("draft") or (release.get("prerelease") and name != "ropy@prerelease"):
         raise ValueError(f"Not a published release for {name}: {tag}")
     assets: dict[str, str | None] = {}
@@ -133,7 +131,7 @@ def require_sha256(assets: dict[str, str | None], filename: str) -> str:
 
 
 def render_formula(spec: FormulaSpec, release: dict) -> SyncResult:
-    version, tag, assets = parse_release(spec.name, release, spec.tag_prefix)
+    version, tag, assets = parse_release(spec.name, release)
     platforms = []
     for os_name, triple in [("macos", "apple-darwin"), ("linux", "unknown-linux-gnu")]:
         lines = [f"  on_{os_name} do", "    if Hardware::CPU.arm?"]
@@ -180,6 +178,7 @@ end
 
 def render_ropy_cask(name: str, release: dict) -> SyncResult:
     version, tag, assets = parse_release(name, release)
+    tag_prefix = tag.removesuffix(version)
     conflict = "ropy" if name == "ropy@prerelease" else "ropy@prerelease"
     marker = ""
     if name == "ropy@prerelease" and version == "0.8.0-rc.1":
@@ -195,7 +194,7 @@ def render_ropy_cask(name: str, release: dict) -> SyncResult:
   sha256 arm:   "{arm_sha}",
          intel: "{intel_sha}"
 
-  url "https://github.com/weihyo/ropy/releases/download/#{{version}}/ropy-#{{arch}}-apple-darwin.dmg"
+  url "https://github.com/weihyo/ropy/releases/download/{tag_prefix}#{{version}}/ropy-#{{arch}}-apple-darwin.dmg"
   name "Ropy"
   desc "Clipboard manager built with Rust and GPUI"
   homepage "https://github.com/weihyo/ropy"
@@ -203,7 +202,7 @@ def render_ropy_cask(name: str, release: dict) -> SyncResult:
   livecheck do
     url "{ROPY_UPDATES}/{ROPY_CHANNELS[name]}.json"
     strategy :json do |json|
-      json["tag_name"]
+      json["tag_name"]&.delete_prefix("v")
     end
   end
 
