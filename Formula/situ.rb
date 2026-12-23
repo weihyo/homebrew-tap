@@ -1,26 +1,26 @@
 class Situ < Formula
   desc "Reconcile user configuration across platforms"
   homepage "https://github.com/weihyo/situ"
-  version "0.3.4"
+  version "0.3.5"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/weihyo/situ/releases/download/v0.3.4/situ-v0.3.4-aarch64-apple-darwin.tar.xz"
-      sha256 "4a917983054b5cf2e8145811d01aaa176e894d8f8d30fd68b6dad527c4449298"
+      url "https://github.com/weihyo/situ/releases/download/v0.3.5/situ-v0.3.5-aarch64-apple-darwin.tar.xz"
+      sha256 "e85e45b66b331dc6b6c579cc56e7dba06119b9a25738d612c03c2fa95e37e3b3"
     else
-      url "https://github.com/weihyo/situ/releases/download/v0.3.4/situ-v0.3.4-x86_64-apple-darwin.tar.xz"
-      sha256 "51f2e54cb14ecd6787186db3534f205488cb7b26292fefaf62083bae2da3d69c"
+      url "https://github.com/weihyo/situ/releases/download/v0.3.5/situ-v0.3.5-x86_64-apple-darwin.tar.xz"
+      sha256 "931b3f623a78f0e350705c04db0db8e11b5a50ad2ac63297d8f7e49bad0d5cc6"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/weihyo/situ/releases/download/v0.3.4/situ-v0.3.4-aarch64-unknown-linux-gnu.tar.xz"
-      sha256 "03b7d70d52242e10a51d80937c47f04c2873586361d5f5f752aa7ba2b407b48c"
+      url "https://github.com/weihyo/situ/releases/download/v0.3.5/situ-v0.3.5-aarch64-unknown-linux-gnu.tar.xz"
+      sha256 "84edeca41979a531a7d43715001b5b56623795556d06559fe05e5812a86999b4"
     else
-      url "https://github.com/weihyo/situ/releases/download/v0.3.4/situ-v0.3.4-x86_64-unknown-linux-gnu.tar.xz"
-      sha256 "e02c0828240f78b858fa1e5872ee6931e567700e9482de00ba9920a7e3f4426e"
+      url "https://github.com/weihyo/situ/releases/download/v0.3.5/situ-v0.3.5-x86_64-unknown-linux-gnu.tar.xz"
+      sha256 "9d85fb529efafdc5bf62262a4022daaf62e57cfdc7893614ebbf5abe5e4f0e14"
     end
   end
 
