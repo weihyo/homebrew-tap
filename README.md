@@ -5,7 +5,6 @@
 Install a CLI by its full formula name:
 
 ```sh
-brew install weihyo/tap/coord
 brew install weihyo/tap/mdref
 ```
 
@@ -32,14 +31,14 @@ Current releases are unsigned. At the user's request, this self-hosted Cask auto
 
 ## Moving from the old tap
 
-If `brew tap` lists `studentweis/tap`, run `brew list --full-name` to see which packages you installed from it. Add the new tap first, then move only those packages. For example, to move `coord`:
+If `brew tap` lists `studentweis/tap`, run `brew list --full-name` to see which packages you installed from it. Add the new tap first, then move only those packages. For example, to move `mdref`:
 
 ```sh
 brew tap weihyo/tap
-brew uninstall studentweis/tap/coord && brew install weihyo/tap/coord
+brew uninstall studentweis/tap/mdref && brew install weihyo/tap/mdref
 ```
 
-Use the same commands with `mdref` in place of `coord`. For Ropy, quit the app and run `brew uninstall --cask studentweis/tap/ropy && brew install --cask weihyo/tap/ropy`. Do not use `--zap`; it can remove app data.
+For Ropy, quit the app and run `brew uninstall --cask studentweis/tap/ropy && brew install --cask weihyo/tap/ropy`. Do not use `--zap`; it can remove app data.
 
 Once `brew list --full-name` shows no packages from the old tap, run `brew untap studentweis/tap`. If Homebrew reports a dependency or refuses to remove the tap, resolve that first rather than forcing removal.
 

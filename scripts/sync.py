@@ -31,18 +31,6 @@ class FormulaSpec:
 
 
 FORMULAE: dict[str, FormulaSpec] = {
-    "coord": FormulaSpec(
-        name="coord",
-        desc="Coordination ledger, Git worktree integrator, and TUI for coding agents",
-        license_expr='any_of: ["MIT", "Apache-2.0"]',
-        asset_stem_with_tag=True,
-        install_extras=(
-            'bash_completion.install "completions/coord.bash" => "coord" if File.exist?("completions/coord.bash")',
-            'zsh_completion.install "completions/_coord" if File.exist?("completions/_coord")',
-            'fish_completion.install "completions/coord.fish" if File.exist?("completions/coord.fish")',
-            'pkgshare.install "skills/coord"',
-        ),
-    ),
     "mdref": FormulaSpec(
         name="mdref",
         desc="Find and update Markdown file references",

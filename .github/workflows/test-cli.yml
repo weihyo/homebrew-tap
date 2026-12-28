@@ -3,7 +3,6 @@ name: Test CLI formulae
 on:
   pull_request:
     paths:
-      - 'Formula/coord.rb'
       - 'Formula/mdref.rb'
       - 'scripts/sync.py'
       - '.github/workflows/test-cli.yml'
@@ -23,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        formula: [coord, mdref]
+        formula: [mdref]
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_ANALYTICS: '1'

@@ -58,17 +58,25 @@ class TapSyncTests(unittest.TestCase):
             with self.subTest(project=name):
                 self.assertLess(len(spec.desc), 80)
 
-    def test_render_coord_formula_includes_completions_and_skill(self):
-        result = self.sync.render_project("coord", cli_release("coord", "v0.3.2", stem_with_tag=True))
-        self.assertEqual(result.target_relpath, "Formula/coord.rb")
-        self.assertEqual(result.commit_message, "Update coord formula to v0.3.2")
+    def test_render_formula_supports_tagged_assets_and_install_extras(self):
+        spec = self.sync.FormulaSpec(
+            name="demo",
+            desc="Demo CLI",
+            license_expr='any_of: ["MIT", "Apache-2.0"]',
+            asset_stem_with_tag=True,
+            install_extras=(
+                'zsh_completion.install "completions/_demo" if File.exist?("completions/_demo")',
+                'pkgshare.install "skills/demo"',
+            ),
+        )
+        result = self.sync.render_formula(spec, cli_release("demo", "v0.3.2", stem_with_tag=True))
+        self.assertEqual(result.target_relpath, "Formula/demo.rb")
+        self.assertEqual(result.commit_message, "Update demo formula to v0.3.2")
         self.assertIn('version "0.3.2"', result.content)
-        self.assertIn("coord-v0.3.2-aarch64-apple-darwin.tar.xz", result.content)
+        self.assertIn("demo-v0.3.2-aarch64-apple-darwin.tar.xz", result.content)
         self.assertIn('sha256 "' + "1" * 64 + '"', result.content)
-        self.assertIn('bash_completion.install "completions/coord.bash" => "coord"', result.content)
-        self.assertIn('zsh_completion.install "completions/_coord"', result.content)
-        self.assertIn('fish_completion.install "completions/coord.fish"', result.content)
-        self.assertIn('pkgshare.install "skills/coord"', result.content)
+        self.assertIn('zsh_completion.install "completions/_demo"', result.content)
+        self.assertIn('pkgshare.install "skills/demo"', result.content)
 
     def test_render_mdref_formula_keeps_the_tag_only_in_the_download_path(self):
         for tag in ("0.6.0", "v0.6.1"):
@@ -161,9 +169,8 @@ class TapSyncTests(unittest.TestCase):
 
     def test_rejects_draft_prerelease_and_invalid_tags(self):
         cases = [
-            ("coord", cli_release("coord", "v0.3.2", stem_with_tag=True, draft=True)),
-            ("coord", cli_release("coord", "v0.3.2", stem_with_tag=True, prerelease=True)),
-            ("coord", cli_release("coord", "0.3.2", stem_with_tag=True)),
+            ("mdref", cli_release("mdref", "v0.6.1", stem_with_tag=False, draft=True)),
+            ("mdref", cli_release("mdref", "v0.6.1", stem_with_tag=False, prerelease=True)),
             ("mdref", cli_release("mdref", "vv0.6.1", stem_with_tag=False)),
             ("mdref", cli_release("mdref", "v0.6.1-rc.1", stem_with_tag=False)),
             ("ropy", ropy_release("V0.8.1")),
@@ -191,18 +198,18 @@ class TapSyncTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.sync.sync_projects(
-                ["coord", "ropy"],
+                ["mdref", "ropy"],
                 root=root,
-                fetcher=lambda name: cli_release("coord", "v0.3.2", stem_with_tag=True)
-                if name == "coord"
+                fetcher=lambda name: cli_release("mdref", "v0.6.2", stem_with_tag=False)
+                if name == "mdref"
                 else ropy_release("0.7.3"),
             )
 
             with self.assertRaisesRegex(ValueError, "downgrade"):
                 self.sync.sync_projects(
-                    ["coord"],
+                    ["mdref"],
                     root=root,
-                    fetcher=lambda _: cli_release("coord", "v0.3.1", stem_with_tag=True),
+                    fetcher=lambda _: cli_release("mdref", "v0.6.1", stem_with_tag=False),
                 )
 
             with self.assertRaisesRegex(ValueError, "downgrade"):
@@ -212,10 +219,10 @@ class TapSyncTests(unittest.TestCase):
                     fetcher=lambda _: ropy_release("0.7.2"),
                 )
 
-            mutated_cli = cli_release("coord", "v0.3.2", stem_with_tag=True)
+            mutated_cli = cli_release("mdref", "v0.6.2", stem_with_tag=False)
             mutated_cli["assets"][0]["digest"] = "sha256:" + "9" * 64
             with self.assertRaisesRegex(ValueError, "Checksums changed"):
-                self.sync.sync_projects(["coord"], root=root, fetcher=lambda _: mutated_cli)
+                self.sync.sync_projects(["mdref"], root=root, fetcher=lambda _: mutated_cli)
 
             with self.assertRaisesRegex(ValueError, "Checksums changed"):
                 self.sync.sync_projects(
