@@ -1,6 +1,7 @@
 name: Tap validation
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -10,11 +11,11 @@ permissions:
 
 concurrency:
   group: tap-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actions-lint:
-    uses: weihyo/workflows/.github/workflows/actions-lint.yml@v1
+    uses: weihyo/workflows/.github/workflows/actions-lint.yml@v2
 
   tests:
     runs-on: ubuntu-latest
@@ -26,20 +27,28 @@ jobs:
       - run: python3 -m unittest discover -s scripts/tests
 
   style:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check Ruby syntax
+        shell: bash
         run: |
           set -euo pipefail
           for file in Formula/*.rb Casks/*.rb; do
             ruby -c "$file"
           done
       - name: Check Homebrew style
-        run: brew style Formula/*.rb Casks/*.rb
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew style Formula/*.rb Casks/*.rb
 
   gate:
     name: CI
