@@ -43,7 +43,7 @@ jobs:
           key="${DEPLOY_KEY:?Missing HOMEBREW_TAP_DEPLOY_KEY}"
           unset DEPLOY_KEY
           case "$GITHUB_REPOSITORY:$PROJECT" in
-            weihyo/coord:coord|weihyo/situ:situ|weihyo/mdref:mdref|weihyo/ropy:ropy|weihyo/ropy:ropy@prerelease) ;;
+            weihyo/coord:coord|weihyo/mdref:mdref|weihyo/ropy:ropy|weihyo/ropy:ropy@prerelease) ;;
             *) echo "::error::Unexpected caller or project"; exit 1 ;;
           esac
 

@@ -43,12 +43,6 @@ FORMULAE: dict[str, FormulaSpec] = {
             'pkgshare.install "skills/coord"',
         ),
     ),
-    "situ": FormulaSpec(
-        name="situ",
-        desc="Reconcile user configuration across platforms",
-        license_expr='any_of: ["MIT", "Apache-2.0"]',
-        asset_stem_with_tag=True,
-    ),
     "mdref": FormulaSpec(
         name="mdref",
         desc="Find and update Markdown file references",

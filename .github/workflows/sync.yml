@@ -12,7 +12,6 @@ on:
         options:
           - all
           - coord
-          - situ
           - mdref
           - ropy
           - ropy@prerelease

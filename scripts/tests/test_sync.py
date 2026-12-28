@@ -232,14 +232,14 @@ class TapSyncTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 self.sync.sync_projects(
-                    ["situ", "ropy"],
+                    ["mdref", "ropy"],
                     root=root,
-                    fetcher=lambda name: cli_release("situ", "v0.2.0", stem_with_tag=True)
-                    if name == "situ"
+                    fetcher=lambda name: cli_release("mdref", "v0.2.0", stem_with_tag=False)
+                    if name == "mdref"
                     else bad_ropy,
                 )
 
-            self.assertFalse((root / "Formula/situ.rb").exists())
+            self.assertFalse((root / "Formula/mdref.rb").exists())
             self.assertFalse((root / "Casks/ropy.rb").exists())
 
 

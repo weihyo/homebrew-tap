@@ -6,7 +6,6 @@ Install a CLI by its full formula name:
 
 ```sh
 brew install weihyo/tap/coord
-brew install weihyo/tap/situ
 brew install weihyo/tap/mdref
 ```
 
@@ -40,7 +39,7 @@ brew tap weihyo/tap
 brew uninstall studentweis/tap/coord && brew install weihyo/tap/coord
 ```
 
-Use the same commands with `situ` or `mdref` in place of `coord`. For Ropy, quit the app and run `brew uninstall --cask studentweis/tap/ropy && brew install --cask weihyo/tap/ropy`. Do not use `--zap`; it can remove app data.
+Use the same commands with `mdref` in place of `coord`. For Ropy, quit the app and run `brew uninstall --cask studentweis/tap/ropy && brew install --cask weihyo/tap/ropy`. Do not use `--zap`; it can remove app data.
 
 Once `brew list --full-name` shows no packages from the old tap, run `brew untap studentweis/tap`. If Homebrew reports a dependency or refuses to remove the tap, resolve that first rather than forcing removal.
 
