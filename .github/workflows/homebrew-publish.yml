@@ -28,7 +28,7 @@ jobs:
         with:
           repository: weihyo/homebrew-tap
           # Pin the renderer separately from the live formulae and casks.
-          ref: 9130128995f003c8c7a9fb4ce76f39c0f56e3c10
+          ref: 771cff836fa8a0be4c50f386ae756c56f3a4d758
           persist-credentials: false
 
       - name: Sync, validate, and push tap entry
