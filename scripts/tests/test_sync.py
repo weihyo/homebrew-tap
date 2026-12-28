@@ -18,11 +18,19 @@ def load_sync_module():
     return module
 
 
-def cli_release(name: str, tag: str, *, stem_with_tag: bool, draft: bool = False, prerelease: bool = False) -> dict:
+def cli_release(
+    name: str,
+    tag: str,
+    *,
+    stem_with_tag: bool,
+    macos_intel: bool = True,
+    draft: bool = False,
+    prerelease: bool = False,
+) -> dict:
     stem = f"{name}-{tag}" if stem_with_tag else name
     targets = [
         ("aarch64-apple-darwin", "1"),
-        ("x86_64-apple-darwin", "2"),
+        *(("x86_64-apple-darwin", "2") for _ in range(1) if macos_intel),
         ("aarch64-unknown-linux-gnu", "3"),
         ("x86_64-unknown-linux-gnu", "4"),
     ]
@@ -37,15 +45,22 @@ def cli_release(name: str, tag: str, *, stem_with_tag: bool, draft: bool = False
     }
 
 
-def ropy_release(tag: str = "0.7.3", *, arm: str = "a", intel: str = "b", draft: bool = False, prerelease: bool = False) -> dict:
+def ropy_release(
+    tag: str = "0.7.3",
+    *,
+    arm: str = "a",
+    intel: str | None = "b",
+    draft: bool = False,
+    prerelease: bool = False,
+) -> dict:
+    assets = [{"name": "ropy-aarch64-apple-darwin.dmg", "digest": f"sha256:{arm * 64}"}]
+    if intel is not None:
+        assets.append({"name": "ropy-x86_64-apple-darwin.dmg", "digest": f"sha256:{intel * 64}"})
     return {
         "tag_name": tag,
         "draft": draft,
         "prerelease": prerelease,
-        "assets": [
-            {"name": "ropy-aarch64-apple-darwin.dmg", "digest": f"sha256:{arm * 64}"},
-            {"name": "ropy-x86_64-apple-darwin.dmg", "digest": f"sha256:{intel * 64}"},
-        ],
+        "assets": assets,
     }
 
 
@@ -85,22 +100,74 @@ class TapSyncTests(unittest.TestCase):
                 self.assertEqual(result.target_relpath, "Formula/mdref.rb")
                 self.assertIn(f'version "{tag.removeprefix("v")}"', result.content)
                 self.assertIn(f"releases/download/{tag}/mdref-aarch64-apple-darwin.tar.xz", result.content)
+                self.assertIn(f"releases/download/{tag}/mdref-x86_64-apple-darwin.tar.xz", result.content)
+                self.assertNotIn("depends_on arch: :arm64", result.content)
                 self.assertNotIn("pkgshare.install", result.content)
+
+    def test_render_mdref_formula_arm_only_macos_preserves_dual_arch_linux(self):
+        result = self.sync.render_project(
+            "mdref",
+            cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False),
+        )
+        self.assertEqual(result.target_relpath, "Formula/mdref.rb")
+        self.assertIn('version "0.7.0"', result.content)
+        self.assertIn(
+            '''  on_macos do
+    depends_on arch: :arm64
+
+    on_arm do
+      url "https://github.com/weihyo/mdref/releases/download/v0.7.0/mdref-aarch64-apple-darwin.tar.xz"
+      sha256 "'''
+            + "1" * 64
+            + '''"
+    end
+  end''',
+            result.content,
+        )
+        self.assertNotIn("x86_64-apple-darwin", result.content)
+        self.assertIn("mdref-aarch64-unknown-linux-gnu.tar.xz", result.content)
+        self.assertIn("mdref-x86_64-unknown-linux-gnu.tar.xz", result.content)
 
     def test_render_ropy_cask_uses_published_digests_and_quarantine_cleanup(self):
         result = self.sync.render_project("ropy", ropy_release("0.7.3", arm="a", intel="b"))
         self.assertEqual(result.target_relpath, "Casks/ropy.rb")
         self.assertEqual(result.commit_message, "Update ropy cask to 0.7.3")
+        self.assertIn('arch arm: "aarch64", intel: "x86_64"', result.content)
         self.assertIn('conflicts_with cask: "ropy@prerelease"', result.content)
         self.assertIn("/updates/latest.json", result.content)
         self.assertIn('arm:   "' + "a" * 64 + '"', result.content)
         self.assertIn('intel: "' + "b" * 64 + '"', result.content)
+        self.assertNotIn("depends_on arch: :arm64", result.content)
         self.assertIn('run "/usr/bin/xattr",', result.content)
         self.assertIn('args:         ["-r", "-d", "com.apple.quarantine", "{{appdir}}/Ropy.app"]', result.content)
         self.assertIn("must_succeed: true", result.content)
         self.assertNotIn(".ropy-managed", result.content)
         self.assertNotIn("auto_updates true", result.content)
         self.assertNotIn("sudo:", result.content)
+
+    def test_render_ropy_cask_arm_only_macos(self):
+        for project, tag, conflict in [
+            ("ropy", "v0.9.0", "ropy@prerelease"),
+            ("ropy@prerelease", "v0.9.0-rc.1", "ropy"),
+        ]:
+            with self.subTest(project=project, tag=tag):
+                result = self.sync.render_project(
+                    project,
+                    ropy_release(tag, arm="c", intel=None, prerelease="-" in tag),
+                )
+                version = tag.removeprefix("v")
+                self.assertEqual(result.target_relpath, f"Casks/{project}.rb")
+                self.assertNotIn("arch arm:", result.content)
+                self.assertIn(f'  version "{version}"\n  sha256 "{"c" * 64}"\n', result.content)
+                self.assertIn(
+                    '  url "https://github.com/weihyo/ropy/releases/download/v#{version}/ropy-aarch64-apple-darwin.dmg"',
+                    result.content,
+                )
+                self.assertIn(
+                    f'  conflicts_with cask: "{conflict}"\n  depends_on arch: :arm64\n  depends_on :macos\n',
+                    result.content,
+                )
+                self.assertIn('run "/usr/bin/xattr",', result.content)
 
     def test_ropy_channel_manifests_select_the_release_in_the_same_upstream_repo(self):
         for project, channel, tag in [
@@ -188,11 +255,116 @@ class TapSyncTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.sync.render_project(project, release)
 
-    def test_rejects_missing_or_invalid_digest(self):
-        release = ropy_release("0.7.3")
-        release["assets"][1]["digest"] = None
-        with self.assertRaises(ValueError):
-            self.sync.render_project("ropy", release)
+    def test_rejects_missing_or_invalid_digest_and_required_assets(self):
+        ropy_null_intel = ropy_release("0.7.3")
+        ropy_null_intel["assets"][1]["digest"] = None
+
+        ropy_missing_arm = ropy_release("0.7.3")
+        ropy_missing_arm["assets"].pop(0)
+
+        ropy_bad_arm = ropy_release("v0.9.0", intel=None)
+        ropy_bad_arm["assets"][0]["digest"] = "sha256:not-hex"
+
+        mdref_bad_intel = cli_release("mdref", "0.6.0", stem_with_tag=False)
+        mdref_bad_intel["assets"][1]["digest"] = "sha256:short"
+
+        mdref_missing_arm = cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+        mdref_missing_arm["assets"].pop(0)
+
+        mdref_bad_arm = cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+        mdref_bad_arm["assets"][0]["digest"] = None
+
+        mdref_missing_linux_arm = cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+        mdref_missing_linux_arm["assets"].pop(1)
+
+        mdref_missing_linux_x86 = cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+        mdref_missing_linux_x86["assets"].pop(2)
+
+        for label, project, release in [
+            ("ropy-null-intel-digest", "ropy", ropy_null_intel),
+            ("ropy-missing-arm", "ropy", ropy_missing_arm),
+            ("ropy-bad-arm-digest", "ropy", ropy_bad_arm),
+            ("mdref-bad-macos-intel-digest", "mdref", mdref_bad_intel),
+            ("mdref-missing-macos-arm", "mdref", mdref_missing_arm),
+            ("mdref-null-macos-arm-digest", "mdref", mdref_bad_arm),
+            ("mdref-missing-linux-arm", "mdref", mdref_missing_linux_arm),
+            ("mdref-missing-linux-x86", "mdref", mdref_missing_linux_x86),
+        ]:
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    self.sync.render_project(project, release)
+
+    def test_transitions_from_dual_arch_to_arm_only_for_cask_and_formula(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sync.sync_projects(
+                ["mdref", "ropy"],
+                root=root,
+                fetcher=lambda name: cli_release("mdref", "0.6.0", stem_with_tag=False)
+                if name == "mdref"
+                else ropy_release("v0.8.1", arm="a", intel="b"),
+            )
+
+            with self.assertRaisesRegex(ValueError, "Checksums changed"):
+                self.sync.sync_projects(
+                    ["ropy"],
+                    root=root,
+                    fetcher=lambda _: ropy_release("v0.8.1", arm="a", intel=None),
+                )
+
+            with self.assertRaisesRegex(ValueError, "Checksums changed"):
+                self.sync.sync_projects(
+                    ["mdref"],
+                    root=root,
+                    fetcher=lambda _: cli_release("mdref", "0.6.0", stem_with_tag=False, macos_intel=False),
+                )
+
+            self.sync.sync_projects(
+                ["mdref", "ropy"],
+                root=root,
+                fetcher=lambda name: cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+                if name == "mdref"
+                else ropy_release("v0.9.0", arm="c", intel=None),
+            )
+
+            ropy_content = (root / "Casks/ropy.rb").read_text(encoding="utf-8")
+            mdref_content = (root / "Formula/mdref.rb").read_text(encoding="utf-8")
+            self.assertIn('version "0.9.0"', ropy_content)
+            self.assertIn("depends_on arch: :arm64", ropy_content)
+            self.assertNotIn("arch arm:", ropy_content)
+            self.assertIn('version "0.7.0"', mdref_content)
+            self.assertIn("depends_on arch: :arm64", mdref_content)
+            self.assertNotIn("x86_64-apple-darwin", mdref_content)
+
+            # Re-syncing identical ARM-only releases is idempotent.
+            self.sync.sync_projects(
+                ["mdref", "ropy"],
+                root=root,
+                fetcher=lambda name: cli_release("mdref", "v0.7.0", stem_with_tag=False, macos_intel=False)
+                if name == "mdref"
+                else ropy_release("v0.9.0", arm="c", intel=None),
+            )
+
+            with self.assertRaisesRegex(ValueError, "Checksums changed"):
+                self.sync.sync_projects(
+                    ["ropy"],
+                    root=root,
+                    fetcher=lambda _: ropy_release("v0.9.0", arm="d", intel=None),
+                )
+
+            with self.assertRaisesRegex(ValueError, "downgrade"):
+                self.sync.sync_projects(
+                    ["ropy"],
+                    root=root,
+                    fetcher=lambda _: ropy_release("v0.8.1", arm="a", intel="b"),
+                )
+
+            with self.assertRaisesRegex(ValueError, "downgrade"):
+                self.sync.sync_projects(
+                    ["mdref"],
+                    root=root,
+                    fetcher=lambda _: cli_release("mdref", "0.6.0", stem_with_tag=False),
+                )
 
     def test_refuses_downgrade_and_same_version_digest_mutation_for_formula_and_cask(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -235,7 +407,7 @@ class TapSyncTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bad_ropy = ropy_release("0.7.3")
-            bad_ropy["assets"].pop()
+            bad_ropy["assets"].pop(0)
 
             with self.assertRaises(ValueError):
                 self.sync.sync_projects(

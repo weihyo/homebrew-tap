@@ -114,21 +114,45 @@ def require_sha256(assets: dict[str, str | None], filename: str) -> str:
 
 def render_formula(spec: FormulaSpec, release: dict) -> SyncResult:
     version, tag, assets = parse_release(spec.name, release)
-    platforms = []
-    for os_name, triple in [("macos", "apple-darwin"), ("linux", "unknown-linux-gnu")]:
-        lines = [f"  on_{os_name} do", "    if Hardware::CPU.arm?"]
-        for cpu in ["aarch64", "x86_64"]:
-            stem = f"{spec.name}-{tag}" if spec.asset_stem_with_tag else spec.name
-            filename = f"{stem}-{cpu}-{triple}.tar.xz"
-            sha256 = require_sha256(assets, filename)
-            if cpu == "x86_64":
-                lines.append("    else")
-            lines.extend([
-                f'      url "https://github.com/weihyo/{spec.name}/releases/download/{tag}/{filename}"',
-                f'      sha256 "{sha256}"',
-            ])
-        platforms.append("\n".join(lines + ["    end", "  end"]))
-    blocks = "\n\n".join(platforms)
+    stem = f"{spec.name}-{tag}" if spec.asset_stem_with_tag else spec.name
+    base_url = f"https://github.com/weihyo/{spec.name}/releases/download/{tag}"
+
+    def render_dual_arch(os_name: str, triple: str) -> str:
+        arm_file = f"{stem}-aarch64-{triple}.tar.xz"
+        intel_file = f"{stem}-x86_64-{triple}.tar.xz"
+        arm_sha = require_sha256(assets, arm_file)
+        intel_sha = require_sha256(assets, intel_file)
+        return "\n".join([
+            f"  on_{os_name} do",
+            "    if Hardware::CPU.arm?",
+            f'      url "{base_url}/{arm_file}"',
+            f'      sha256 "{arm_sha}"',
+            "    else",
+            f'      url "{base_url}/{intel_file}"',
+            f'      sha256 "{intel_sha}"',
+            "    end",
+            "  end",
+        ])
+
+    macos_arm_file = f"{stem}-aarch64-apple-darwin.tar.xz"
+    macos_intel_file = f"{stem}-x86_64-apple-darwin.tar.xz"
+    if macos_intel_file in assets:
+        macos_block = render_dual_arch("macos", "apple-darwin")
+    else:
+        macos_arm_sha = require_sha256(assets, macos_arm_file)
+        macos_block = "\n".join([
+            "  on_macos do",
+            "    depends_on arch: :arm64",
+            "",
+            "    on_arm do",
+            f'      url "{base_url}/{macos_arm_file}"',
+            f'      sha256 "{macos_arm_sha}"',
+            "    end",
+            "  end",
+        ])
+
+    linux_block = render_dual_arch("linux", "unknown-linux-gnu")
+    blocks = f"{macos_block}\n\n{linux_block}"
     install_lines = [f'    bin.install "{spec.name}"', *(f"    {line}" for line in spec.install_extras)]
     install_block = "\n".join(install_lines)
     content = f'''class {spec.name.capitalize()} < Formula
@@ -168,15 +192,26 @@ def render_ropy_cask(name: str, release: dict) -> SyncResult:
     touch "Ropy.app/Contents/.ropy-managed", base: :appdir
 '''
     arm_sha = require_sha256(assets, "ropy-aarch64-apple-darwin.dmg")
-    intel_sha = require_sha256(assets, "ropy-x86_64-apple-darwin.dmg")
-    content = f'''cask "{name}" do
-  arch arm: "aarch64", intel: "x86_64"
+    intel_asset = "ropy-x86_64-apple-darwin.dmg"
+    if intel_asset in assets:
+        intel_sha = require_sha256(assets, intel_asset)
+        header = f'''  arch arm: "aarch64", intel: "x86_64"
 
   version "{version}"
   sha256 arm:   "{arm_sha}",
          intel: "{intel_sha}"
 
-  url "https://github.com/weihyo/ropy/releases/download/{tag_prefix}#{{version}}/ropy-#{{arch}}-apple-darwin.dmg"
+  url "https://github.com/weihyo/ropy/releases/download/{tag_prefix}#{{version}}/ropy-#{{arch}}-apple-darwin.dmg"'''
+        depends_on = "  depends_on :macos"
+    else:
+        header = f'''  version "{version}"
+  sha256 "{arm_sha}"
+
+  url "https://github.com/weihyo/ropy/releases/download/{tag_prefix}#{{version}}/ropy-aarch64-apple-darwin.dmg"'''
+        depends_on = "  depends_on arch: :arm64\n  depends_on :macos"
+
+    content = f'''cask "{name}" do
+{header}
   name "Ropy"
   desc "Clipboard manager built with Rust and GPUI"
   homepage "https://github.com/weihyo/ropy"
@@ -189,7 +224,7 @@ def render_ropy_cask(name: str, release: dict) -> SyncResult:
   end
 
   conflicts_with cask: "{conflict}"
-  depends_on :macos
+{depends_on}
 
   app "Ropy.app"
 
