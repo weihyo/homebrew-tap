@@ -1,11 +1,8 @@
 cask "ropy@prerelease" do
-  arch arm: "aarch64", intel: "x86_64"
+  version "0.9.0-alpha.1"
+  sha256 "9cc20edb19bfd11a2de2e624af9a53894be9b6ec2bf97f21eb76bda2887e93e2"
 
-  version "0.9.0-alpha"
-  sha256 arm:   "f217fa5807ab43002c996d73edec5c56f56f731d7484c1144482b21b8657c437",
-         intel: "4794f5d0b5ad12a21454abe542f4280b4d754db44e3dc7ce7f3b199d6e1b8435"
-
-  url "https://github.com/weihyo/ropy/releases/download/v#{version}/ropy-#{arch}-apple-darwin.dmg"
+  url "https://github.com/weihyo/ropy/releases/download/v#{version}/ropy-aarch64-apple-darwin.dmg"
   name "Ropy"
   desc "Clipboard manager built with Rust and GPUI"
   homepage "https://github.com/weihyo/ropy"
@@ -18,6 +15,7 @@ cask "ropy@prerelease" do
   end
 
   conflicts_with cask: "ropy"
+  depends_on arch: :arm64
   depends_on :macos
 
   app "Ropy.app"
