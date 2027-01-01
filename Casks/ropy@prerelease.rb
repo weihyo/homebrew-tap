@@ -1,6 +1,6 @@
 cask "ropy@prerelease" do
-  version "0.9.0-alpha.1"
-  sha256 "9cc20edb19bfd11a2de2e624af9a53894be9b6ec2bf97f21eb76bda2887e93e2"
+  version "0.9.0-alpha.2"
+  sha256 "f48687a18a1b662cf69156f2bbf8325d3150c1341ed53c9710ac66bd6a334133"
 
   url "https://github.com/weihyo/ropy/releases/download/v#{version}/ropy-aarch64-apple-darwin.dmg"
   name "Ropy"
